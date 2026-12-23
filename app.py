@@ -6,16 +6,20 @@ from datetime import datetime, timedelta
 from functools import wraps
 from email.mime.text import MIMEText
 from flask import Flask, render_template, request, redirect, url_for, session, flash
-from flask_mysqldb import MySQL
+from flask_pymysql import MySQL
 from werkzeug.security import generate_password_hash, check_password_hash
 from config import Config
 
 app = Flask(__name__)
 app.config.from_object(Config)
-app.config['MYSQL_PORT'] = app.config.get('MYSQL_PORT', 3306)
-if app.config.get('MYSQL_SSL_CA'):
-    app.config['MYSQL_SSL_CA'] = app.config['MYSQL_SSL_CA']
-
+pymysql_connect_kwargs = {
+    'host': app.config['MYSQL_HOST'],
+    'port': int(app.config.get('MYSQL_PORT', 3306)),
+    'user': app.config['MYSQL_USER'],
+    'password': app.config['MYSQL_PASSWORD'],
+    'database': app.config['MYSQL_DB'],
+}
+app.config['pymysql_kwargs'] = pymysql_connect_kwargs
 mysql = MySQL(app)
 
 # ---------- Email ----------
