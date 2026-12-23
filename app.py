@@ -2,25 +2,27 @@ import os
 import random
 import smtplib
 import hashlib
+import pymysql
 from datetime import datetime, timedelta
 from functools import wraps
 from email.mime.text import MIMEText
 from flask import Flask, render_template, request, redirect, url_for, session, flash
-from flask_pymysql import MySQL
 from werkzeug.security import generate_password_hash, check_password_hash
 from config import Config
 
 app = Flask(__name__)
 app.config.from_object(Config)
-pymysql_connect_kwargs = {
-    'host': app.config['MYSQL_HOST'],
-    'port': int(app.config.get('MYSQL_PORT', 3306)),
-    'user': app.config['MYSQL_USER'],
-    'password': app.config['MYSQL_PASSWORD'],
-    'database': app.config['MYSQL_DB'],
-}
-app.config['pymysql_kwargs'] = pymysql_connect_kwargs
-mysql = MySQL(app)
+
+def get_conn():
+    return pymysql.connect(
+        host=app.config['MYSQL_HOST'],
+        port=int(app.config.get('MYSQL_PORT', 3306)),
+        user=app.config['MYSQL_USER'],
+        password=app.config['MYSQL_PASSWORD'],
+        database=app.config['MYSQL_DB'],
+        cursorclass=pymysql.cursors.Cursor,
+        autocommit=False
+    )
 
 # ---------- Email ----------
 def send_otp_email(to_email, otp):
@@ -113,11 +115,13 @@ def register():
             flash("Enter valid details. Password must be at least 6 characters.")
             return redirect(url_for("register"))
 
-        cur = mysql.connection.cursor()
+        conn = get_conn()
+        cur = conn.cursor()
         cur.execute("SELECT id FROM users WHERE email=%s", (email,))
         if cur.fetchone():
-            flash("Email already registered.")
             cur.close()
+            conn.close()
+            flash("Email already registered.")
             return redirect(url_for("register"))
 
         hashed = generate_password_hash(password)
@@ -125,8 +129,9 @@ def register():
             "INSERT INTO users (full_name, email, password_hash) VALUES (%s,%s,%s)",
             (name, email, hashed)
         )
-        mysql.connection.commit()
+        conn.commit()
         cur.close()
+        conn.close()
         flash("Registration successful. Please login.")
         return redirect(url_for("login"))
 
@@ -138,7 +143,8 @@ def login():
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
 
-        cur = mysql.connection.cursor()
+        conn = get_conn()
+        cur = conn.cursor()
         cur.execute(
             "SELECT id, full_name, password_hash, is_2fa_enabled, failed_attempts, is_locked FROM users WHERE email=%s",
             (email,)
@@ -146,16 +152,18 @@ def login():
         user = cur.fetchone()
 
         if not user:
-            flash("Invalid email or password.")
             cur.close()
+            conn.close()
+            flash("Invalid email or password.")
             return redirect(url_for("login"))
 
         user_id, full_name, pw_hash, is_2fa, failed, locked = user
 
         if locked:
             log_activity(cur, user_id, email, "LOCKED", True)
-            mysql.connection.commit()
+            conn.commit()
             cur.close()
+            conn.close()
             flash("Account locked due to repeated failed attempts.")
             return redirect(url_for("login"))
 
@@ -167,8 +175,9 @@ def login():
                 (failed, locked_flag, user_id)
             )
             log_activity(cur, user_id, email, "FAILED_PASSWORD", failed >= 3)
-            mysql.connection.commit()
+            conn.commit()
             cur.close()
+            conn.close()
             flash("Invalid email or password.")
             return redirect(url_for("login"))
 
@@ -181,7 +190,9 @@ def login():
                 "INSERT INTO otp_codes (user_id, otp_code, expires_at) VALUES (%s,%s,%s)",
                 (user_id, otp, expires)
             )
-            mysql.connection.commit()
+            conn.commit()
+            cur.close()
+            conn.close()
 
             print(f"\n[TEST OTP for {email}]: {otp}\n")
             send_otp_email(email, otp)
@@ -189,7 +200,6 @@ def login():
             session["pending_user_id"] = user_id
             session["pending_email"] = email
             session["pending_name"] = full_name
-            cur.close()
             flash("OTP sent to your email (check terminal for test OTP).")
             return redirect(url_for("verify_otp"))
 
@@ -200,8 +210,9 @@ def login():
         log_activity(cur, user_id, email, "SUCCESS", suspicious)
         create_active_session(cur, user_id)
         cur.execute("UPDATE users SET last_login=NOW() WHERE id=%s", (user_id,))
-        mysql.connection.commit()
+        conn.commit()
         cur.close()
+        conn.close()
         return redirect(url_for("dashboard"))
 
     return render_template("login.html")
@@ -216,7 +227,8 @@ def verify_otp():
 
     if request.method == "POST":
         entered = request.form.get("otp", "").strip()
-        cur = mysql.connection.cursor()
+        conn = get_conn()
+        cur = conn.cursor()
         cur.execute(
             "SELECT id, otp_code, expires_at, attempts, used FROM otp_codes WHERE user_id=%s ORDER BY id DESC LIMIT 1",
             (user_id,)
@@ -224,32 +236,37 @@ def verify_otp():
         record = cur.fetchone()
 
         if not record:
-            flash("No OTP found. Please login again.")
             cur.close()
+            conn.close()
+            flash("No OTP found. Please login again.")
             return redirect(url_for("login"))
 
         otp_id, code, expires_at, attempts, used = record
 
         if used:
-            flash("OTP already used.")
             cur.close()
+            conn.close()
+            flash("OTP already used.")
             return redirect(url_for("login"))
 
         if attempts >= 5:
-            flash("Too many OTP attempts.")
             cur.close()
+            conn.close()
+            flash("Too many OTP attempts.")
             return redirect(url_for("login"))
 
         if datetime.now() > expires_at:
-            flash("OTP expired. Please resend.")
             cur.close()
+            conn.close()
+            flash("OTP expired. Please resend.")
             return redirect(url_for("verify_otp"))
 
         if entered != code:
             cur.execute("UPDATE otp_codes SET attempts=attempts+1 WHERE id=%s", (otp_id,))
             log_activity(cur, user_id, email, "FAILED_OTP", attempts + 1 >= 3)
-            mysql.connection.commit()
+            conn.commit()
             cur.close()
+            conn.close()
             flash("Invalid OTP.")
             return redirect(url_for("verify_otp"))
 
@@ -258,8 +275,9 @@ def verify_otp():
         log_activity(cur, user_id, email, "SUCCESS", suspicious)
         create_active_session(cur, user_id)
         cur.execute("UPDATE users SET last_login=NOW() WHERE id=%s", (user_id,))
-        mysql.connection.commit()
+        conn.commit()
         cur.close()
+        conn.close()
 
         session["user_id"] = user_id
         session["email"] = email
@@ -279,14 +297,16 @@ def resend_otp():
     otp = f"{random.randint(100000, 999999)}"
     expires = datetime.now() + timedelta(minutes=3)
 
-    cur = mysql.connection.cursor()
+    conn = get_conn()
+    cur = conn.cursor()
     cur.execute("UPDATE otp_codes SET used=TRUE WHERE user_id=%s", (user_id,))
     cur.execute(
         "INSERT INTO otp_codes (user_id, otp_code, expires_at) VALUES (%s,%s,%s)",
         (user_id, otp, expires)
     )
-    mysql.connection.commit()
+    conn.commit()
     cur.close()
+    conn.close()
 
     print(f"\n[RESENT TEST OTP for {email}]: {otp}\n")
     send_otp_email(email, otp)
@@ -296,7 +316,8 @@ def resend_otp():
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    cur = mysql.connection.cursor()
+    conn = get_conn()
+    cur = conn.cursor()
     cur.execute(
         "SELECT full_name, email, is_2fa_enabled, created_at, last_login FROM users WHERE id=%s",
         (session["user_id"],)
@@ -308,18 +329,20 @@ def dashboard():
     )
     activities = cur.fetchall()
     cur.close()
+    conn.close()
     return render_template("dashboard.html", user=user, activities=activities)
 
 @app.route("/settings", methods=["GET", "POST"])
 @login_required
 def settings():
-    cur = mysql.connection.cursor()
+    conn = get_conn()
+    cur = conn.cursor()
     if request.method == "POST":
         action = request.form.get("action")
 
         if action == "toggle_2fa":
             cur.execute("UPDATE users SET is_2fa_enabled = NOT is_2fa_enabled WHERE id=%s", (session["user_id"],))
-            mysql.connection.commit()
+            conn.commit()
             flash("2FA setting updated.")
 
         elif action == "change_password":
@@ -329,7 +352,7 @@ def settings():
                     "UPDATE users SET password_hash=%s WHERE id=%s",
                     (generate_password_hash(new_pw), session["user_id"])
                 )
-                mysql.connection.commit()
+                conn.commit()
                 flash("Password changed.")
             else:
                 flash("Password must be at least 6 characters.")
@@ -342,7 +365,7 @@ def settings():
                     flash("Email already in use.")
                 else:
                     cur.execute("UPDATE users SET email=%s WHERE id=%s", (new_email, session["user_id"]))
-                    mysql.connection.commit()
+                    conn.commit()
                     session["email"] = new_email
                     flash("Email updated successfully.")
 
@@ -351,7 +374,7 @@ def settings():
                 "UPDATE active_sessions SET is_active=FALSE WHERE user_id=%s AND session_token!=%s",
                 (session["user_id"], session.get("session_token", ""))
             )
-            mysql.connection.commit()
+            conn.commit()
             flash("Logged out from all other devices.")
 
     cur.execute("SELECT full_name, email, is_2fa_enabled FROM users WHERE id=%s", (session["user_id"],))
@@ -362,16 +385,19 @@ def settings():
     )
     sessions_list = cur.fetchall()
     cur.close()
+    conn.close()
     return render_template("settings.html", user=user, sessions_list=sessions_list)
 
 @app.route("/logout")
 def logout():
     if "user_id" in session:
-        cur = mysql.connection.cursor()
+        conn = get_conn()
+        cur = conn.cursor()
         if session.get("session_token"):
             cur.execute("UPDATE active_sessions SET is_active=FALSE WHERE session_token=%s", (session["session_token"],))
-            mysql.connection.commit()
+            conn.commit()
         cur.close()
+        conn.close()
     session.clear()
     return redirect(url_for("login"))
 
@@ -379,7 +405,8 @@ def logout():
 @login_required
 @admin_required
 def admin():
-    cur = mysql.connection.cursor()
+    conn = get_conn()
+    cur = conn.cursor()
     cur.execute("SELECT id, full_name, email, is_locked, failed_attempts, last_login FROM users")
     users = cur.fetchall()
     cur.execute(
@@ -397,6 +424,7 @@ def admin():
     """)
     daily = cur.fetchall()
     cur.close()
+    conn.close()
 
     return render_template("admin.html", users=users, logs=logs, status_counts=status_counts, daily=daily)
 
