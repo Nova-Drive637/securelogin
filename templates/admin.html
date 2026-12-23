@@ -1,89 +1,195 @@
+
 {% extends "base.html" %}
 {% block content %}
+
 <div class="space-y-6">
+
   <!-- Users Table -->
   <div class="bg-gray-800 p-6 rounded-xl">
-    <h2 class="text-2xl font-bold mb-4">Admin – Registered Users</h2>
-    <table class="w-full text-sm text-left">
-      <thead class="text-gray-400 border-b border-gray-700">
-        <tr><th class="py-2">ID</th><th class="py-2">Name</th><th class="py-2">Email</th><th class="py-2">Failed</th><th class="py-2">Locked</th><th class="py-2">Last Login</th></tr>
-      </thead>
-      <tbody>
-        {% for u in users %}
-        <tr class="border-b border-gray-700">
-          <td class="py-2">{{ u[0] }}</td>
-          <td class="py-2">{{ u[1] }}</td>
-          <td class="py-2">{{ u[2] }}</td>
-          <td class="py-2">{{ u[4] }}</td>
-          <td class="py-2">{{ 'Yes' if u[3] else 'No' }}</td>
-          <td class="py-2">{{ u[5] or 'Never' }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <h2 class="text-2xl font-bold mb-4">
+      Admin – Registered Users
+    </h2>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+
+        <thead class="text-gray-400 border-b border-gray-700">
+          <tr>
+            <th class="py-2">ID</th>
+            <th class="py-2">Name</th>
+            <th class="py-2">Email</th>
+            <th class="py-2">Failed</th>
+            <th class="py-2">Locked</th>
+            <th class="py-2">Last Login</th>
+            <th class="py-2">Action</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {% for u in users %}
+          <tr class="border-b border-gray-700">
+
+            <td class="py-2">{{ u[0] }}</td>
+            <td class="py-2">{{ u[1] }}</td>
+            <td class="py-2">{{ u[2] }}</td>
+            <td class="py-2">{{ u[4] }}</td>
+
+            <td class="py-2">
+              {{ 'Yes' if u[3] else 'No' }}
+            </td>
+
+            <td class="py-2">
+              {{ u[5] or 'Never' }}
+            </td>
+
+            <!-- Delete Action -->
+            <td class="py-2">
+              <form method="POST"
+                    action="{{ url_for('delete_user', user_id=u[0]) }}"
+                    style="display:inline;"
+                    onsubmit="return confirm('Delete this user and all their logs?');">
+
+                <button type="submit"
+                        class="bg-red-600 hover:bg-red-700 text-white text-xs px-2 py-1 rounded">
+                  Delete
+                </button>
+
+              </form>
+            </td>
+
+          </tr>
+          {% endfor %}
+        </tbody>
+
+      </table>
+    </div>
   </div>
+
 
   <!-- Charts -->
   <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+    <!-- Login Status Chart -->
     <div class="bg-gray-800 p-6 rounded-xl">
-      <h3 class="font-bold mb-3">Login Status Distribution</h3>
+      <h3 class="font-bold mb-3">
+        Login Status Distribution
+      </h3>
       <canvas id="statusChart"></canvas>
     </div>
+
+    <!-- Daily Login Chart -->
     <div class="bg-gray-800 p-6 rounded-xl">
-      <h3 class="font-bold mb-3">Daily Login Trend (7 Days)</h3>
+      <h3 class="font-bold mb-3">
+        Daily Login Trend (7 Days)
+      </h3>
       <canvas id="dailyChart"></canvas>
     </div>
+
   </div>
 
-  <!-- Logs Table -->
+
+  <!-- Recent Login Logs -->
   <div class="bg-gray-800 p-6 rounded-xl">
-    <h3 class="text-xl font-bold mb-4">Recent Login Logs</h3>
-    <table class="w-full text-sm text-left">
-      <thead class="text-gray-400 border-b border-gray-700">
-        <tr><th class="py-2">Email</th><th class="py-2">Status</th><th class="py-2">IP</th><th class="py-2">Time</th><th class="py-2">Suspicious</th></tr>
-      </thead>
-      <tbody>
-        {% for l in logs %}
-        <tr class="border-b border-gray-700">
-          <td class="py-2">{{ l[0] }}</td>
-          <td class="py-2">{{ l[1] }}</td>
-          <td class="py-2">{{ l[2] }}</td>
-          <td class="py-2">{{ l[3] }}</td>
-          <td class="py-2">{{ '⚠️ Yes' if l[4] else 'No' }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+
+    <h3 class="text-xl font-bold mb-4">
+      Recent Login Logs
+    </h3>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left">
+
+        <thead class="text-gray-400 border-b border-gray-700">
+          <tr>
+            <th class="py-2">Email</th>
+            <th class="py-2">Status</th>
+            <th class="py-2">IP</th>
+            <th class="py-2">Time</th>
+            <th class="py-2">Suspicious</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {% for l in logs %}
+          <tr class="border-b border-gray-700">
+
+            <td class="py-2">{{ l[0] }}</td>
+            <td class="py-2">{{ l[1] }}</td>
+            <td class="py-2">{{ l[2] }}</td>
+            <td class="py-2">{{ l[3] }}</td>
+
+            <td class="py-2">
+              {{ '⚠️ Yes' if l[4] else 'No' }}
+            </td>
+
+          </tr>
+          {% endfor %}
+        </tbody>
+
+      </table>
+    </div>
+
   </div>
+
 </div>
 
+
+<!-- Chart.js -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
 <script>
+
 const statusData = {{ status_counts | tojson }};
 const dailyData = {{ daily | tojson }};
 
+
+// Login Status Distribution
 new Chart(document.getElementById("statusChart"), {
   type: "pie",
+
   data: {
-    labels: Object.keys(statusData).length ? Object.keys(statusData) : ["No Data"],
+    labels: Object.keys(statusData).length
+      ? Object.keys(statusData)
+      : ["No Data"],
+
     datasets: [{
-      data: Object.values(statusData).length ? Object.values(statusData) : [1],
-      backgroundColor: ["#22c55e", "#ef4444", "#f59e0b", "#6366f1"]
+      data: Object.values(statusData).length
+        ? Object.values(statusData)
+        : [1],
+
+      backgroundColor: [
+        "#22c55e",
+        "#ef4444",
+        "#f59e0b",
+        "#6366f1"
+      ]
     }]
   }
 });
 
+
+// Daily Login Trend
 new Chart(document.getElementById("dailyChart"), {
   type: "line",
+
   data: {
-    labels: dailyData.length ? dailyData.map(d => d[0]) : ["No Data"],
+    labels: dailyData.length
+      ? dailyData.map(d => d[0])
+      : ["No Data"],
+
     datasets: [{
       label: "Logins",
-      data: dailyData.length ? dailyData.map(d => d[1]) : [0],
+
+      data: dailyData.length
+        ? dailyData.map(d => d[1])
+        : [0],
+
       borderColor: "#3b82f6",
-      fill: false
+      fill: false,
+      tension: 0.3
     }]
   }
 });
+
 </script>
+
 {% endblock %}

@@ -427,6 +427,29 @@ def admin():
     conn.close()
 
     return render_template("admin.html", users=users, logs=logs, status_counts=status_counts, daily=daily)
+@app.route("/admin/delete_user/<int:user_id>", methods=["POST"])
+@login_required
+@admin_required
+def delete_user(user_id):
+    conn = get_conn()
+    cur = conn.cursor()
+    # Prevent admin from deleting themselves
+    if user_id == session.get("user_id"):
+        cur.close()
+        conn.close()
+        flash("You cannot delete your own admin account.")
+        return redirect(url_for("admin"))
+
+    # Delete child records first (foreign key safety)
+    cur.execute("DELETE FROM active_sessions WHERE user_id=%s", (user_id,))
+    cur.execute("DELETE FROM otp_codes WHERE user_id=%s", (user_id,))
+    cur.execute("DELETE FROM login_activity WHERE user_id=%s", (user_id,))
+    cur.execute("DELETE FROM users WHERE id=%s", (user_id,))
+    conn.commit()
+    cur.close()
+    conn.close()
+    flash(f"User ID {user_id} deleted successfully.")
+    return redirect(url_for("admin"))
 
 if __name__ == "__main__":
     app.run(debug=True)
