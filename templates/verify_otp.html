@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="bg-gray-800 p-6 rounded-xl max-w-md mx-auto text-center">
+  <h2 class="text-2xl font-bold mb-2">Two-Factor Verification</h2>
+  <p class="text-sm text-gray-400 mb-4">Enter the 6-digit OTP sent to your email</p>
+  <form method="POST" class="space-y-4">
+    <input name="otp" maxlength="6" placeholder="000000" required class="w-full text-center tracking-widest text-xl p-2 rounded bg-gray-700 border border-gray-600" />
+    <button class="w-full bg-blue-600 hover:bg-blue-700 py-2 rounded font-semibold">Verify OTP</button>
+  </form>
+  <a href="{{ url_for('resend_otp') }}" class="inline-block mt-4 text-sm text-blue-400 underline">Resend OTP</a>
+</div>
+{% endblock %}

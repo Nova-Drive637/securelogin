@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="bg-gray-800 p-6 rounded-xl max-w-2xl mx-auto space-y-6">
+  <h2 class="text-2xl font-bold">Security Settings</h2>
+
+  <!-- Toggle 2FA -->
+  <form method="POST">
+    <input type="hidden" name="action" value="toggle_2fa" />
+    <button class="w-full bg-indigo-600 hover:bg-indigo-700 py-2 rounded font-semibold">
+      Toggle 2FA (Currently: {% if user[2] %}ON ✅{% else %}OFF ❌{% endif %})
+    </button>
+  </form>
+
+  <!-- Change Email -->
+  <form method="POST" class="space-y-3">
+    <input type="hidden" name="action" value="update_email" />
+    <h3 class="font-semibold">Update Email</h3>
+    <input name="new_email" type="email" placeholder="New email address" required class="w-full p-2 rounded bg-gray-700 border border-gray-600" />
+    <button class="w-full bg-green-600 hover:bg-green-700 py-2 rounded font-semibold">Update Email</button>
+  </form>
+
+  <!-- Change Password -->
+  <form method="POST" class="space-y-3">
+    <input type="hidden" name="action" value="change_password" />
+    <h3 class="font-semibold">Change Password</h3>
+    <input name="new_password" type="password" placeholder="New Password (min 6 chars)" required class="w-full p-2 rounded bg-gray-700 border border-gray-600" />
+    <button class="w-full bg-blue-600 hover:bg-blue-700 py-2 rounded font-semibold">Change Password</button>
+  </form>
+
+  <!-- Active Sessions -->
+  <div class="space-y-3">
+    <h3 class="font-semibold">Active Sessions / Devices</h3>
+    <table class="w-full text-sm text-left border border-gray-700">
+      <thead class="bg-gray-700">
+        <tr><th class="p-2">IP</th><th class="p-2">Device</th><th class="p-2">Logged In</th></tr>
+      </thead>
+      <tbody>
+        {% for s in sessions_list %}
+        <tr class="border-t border-gray-700">
+          <td class="p-2">{{ s[1] }}</td>
+          <td class="p-2 text-xs">{{ s[2] }}</td>
+          <td class="p-2">{{ s[3] }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="p-2 text-gray-500">No active sessions.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <form method="POST">
+      <input type="hidden" name="action" value="logout_other_devices" />
+      <button class="w-full bg-red-600 hover:bg-red-700 py-2 rounded font-semibold">
+        Logout All Other Devices
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}
