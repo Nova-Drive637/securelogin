@@ -3,6 +3,7 @@ import random
 import smtplib
 import hashlib
 import pymysql
+import requests
 from datetime import datetime, timedelta
 from functools import wraps
 from email.mime.text import MIMEText
@@ -29,6 +30,36 @@ def get_conn():
 
 # ---------- Email ----------
 def send_otp_email(to_email, otp):
+    brevo_key = os.getenv("BREVO_API_KEY", "").strip()
+    if brevo_key:
+        url = "https://api.brevo.com/v3/smtp/email"
+        headers = {
+            "accept": "application/json",
+            "api-key": brevo_key,
+            "content-type": "application/json"
+        }
+        payload = {
+            "sender": {
+                "name": "SecureLogin",
+                "email": app.config['SMTP_EMAIL']
+            },
+            "to": [{"email": to_email}],
+            "subject": "SecureLogin OTP Verification",
+            "textContent": (
+                f"Your SecureLogin OTP is: {otp}\n"
+                f"It expires in 3 minutes.\n"
+                f"If you did not request this, please ignore this email."
+            )
+        }
+        try:
+            r = requests.post(url, json=payload, headers=headers, timeout=10)
+            print("Brevo status:", r.status_code, r.text, flush=True)
+            return r.status_code in (200, 201)
+        except Exception as e:
+            print("Brevo error:", e, flush=True)
+            return False
+
+    # Local SMTP fallback (for XAMPP localhost)
     msg = MIMEText(
         f"Your SecureLogin OTP is: {otp}\n"
         f"It expires in 3 minutes.\n"
@@ -203,7 +234,7 @@ def login():
             session["pending_user_id"] = user_id
             session["pending_email"] = email
             session["pending_name"] = full_name
-            flash("OTP sent to your email (check server logs for OTP).")
+            flash("OTP sent to your email.")
             return redirect(url_for("verify_otp"))
 
         suspicious = detect_suspicious(cur, user_id, email)
