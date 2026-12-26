@@ -14,6 +14,8 @@ app = Flask(__name__)
 app.config.from_object(Config)
 
 def get_conn():
+    is_local = app.config['MYSQL_HOST'] in ('localhost', '127.0.0.1')
+    ssl_arg = None if is_local else {"ssl": {}}
     return pymysql.connect(
         host=app.config['MYSQL_HOST'],
         port=int(app.config.get('MYSQL_PORT', 3306)),
@@ -21,7 +23,8 @@ def get_conn():
         password=app.config['MYSQL_PASSWORD'],
         database=app.config['MYSQL_DB'],
         cursorclass=pymysql.cursors.Cursor,
-        autocommit=False
+        autocommit=False,
+        ssl=ssl_arg
     )
 
 # ---------- Email ----------
@@ -427,20 +430,19 @@ def admin():
     conn.close()
 
     return render_template("admin.html", users=users, logs=logs, status_counts=status_counts, daily=daily)
+
 @app.route("/admin/delete_user/<int:user_id>", methods=["POST"])
 @login_required
 @admin_required
 def delete_user(user_id):
     conn = get_conn()
     cur = conn.cursor()
-    # Prevent admin from deleting themselves
     if user_id == session.get("user_id"):
         cur.close()
         conn.close()
         flash("You cannot delete your own admin account.")
         return redirect(url_for("admin"))
 
-    # Delete child records first (foreign key safety)
     cur.execute("DELETE FROM active_sessions WHERE user_id=%s", (user_id,))
     cur.execute("DELETE FROM otp_codes WHERE user_id=%s", (user_id,))
     cur.execute("DELETE FROM login_activity WHERE user_id=%s", (user_id,))
