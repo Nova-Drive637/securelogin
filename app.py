@@ -38,12 +38,12 @@ def send_otp_email(to_email, otp):
     msg['From'] = app.config['SMTP_EMAIL']
     msg['To'] = to_email
     try:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=5) as server:
             server.login(app.config['SMTP_EMAIL'], app.config['SMTP_PASSWORD'])
             server.send_message(msg)
         return True
     except Exception as e:
-        print("Email error:", e)
+        print("Email error (non-fatal):", e)
         return False
 
 # ---------- Helpers ----------
@@ -197,13 +197,13 @@ def login():
             cur.close()
             conn.close()
 
-            print(f"\n[TEST OTP for {email}]: {otp}\n")
+            print(f"\n[TEST OTP for {email}]: {otp}\n", flush=True)
             send_otp_email(email, otp)
 
             session["pending_user_id"] = user_id
             session["pending_email"] = email
             session["pending_name"] = full_name
-            flash("OTP sent to your email (check terminal for test OTP).")
+            flash("OTP sent to your email (check server logs for OTP).")
             return redirect(url_for("verify_otp"))
 
         suspicious = detect_suspicious(cur, user_id, email)
@@ -311,7 +311,7 @@ def resend_otp():
     cur.close()
     conn.close()
 
-    print(f"\n[RESENT TEST OTP for {email}]: {otp}\n")
+    print(f"\n[RESENT TEST OTP for {email}]: {otp}\n", flush=True)
     send_otp_email(email, otp)
     flash("New OTP sent.")
     return redirect(url_for("verify_otp"))
