@@ -444,7 +444,7 @@ def admin():
     cur.execute("SELECT id, full_name, email, is_locked, failed_attempts, last_login FROM users")
     users = cur.fetchall()
     cur.execute(
-        "SELECT email, status, ip_address, login_time, is_suspicious FROM login_activity ORDER BY login_time DESC LIMIT 50"
+        "SELECT id, email, status, ip_address, login_time, is_suspicious FROM login_activity ORDER BY login_time DESC LIMIT 50"
     )
     logs = cur.fetchall()
 
@@ -482,6 +482,32 @@ def delete_user(user_id):
     cur.close()
     conn.close()
     flash(f"User ID {user_id} deleted successfully.")
+    return redirect(url_for("admin"))
+
+@app.route("/admin/delete_activity/<int:activity_id>", methods=["POST"])
+@login_required
+@admin_required
+def delete_activity(activity_id):
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM login_activity WHERE id=%s", (activity_id,))
+    conn.commit()
+    cur.close()
+    conn.close()
+    flash("Login activity entry deleted.")
+    return redirect(url_for("admin"))
+
+@app.route("/admin/clear_activity", methods=["POST"])
+@login_required
+@admin_required
+def clear_activity():
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM login_activity")
+    conn.commit()
+    cur.close()
+    conn.close()
+    flash("All login activity cleared.")
     return redirect(url_for("admin"))
 
 if __name__ == "__main__":
